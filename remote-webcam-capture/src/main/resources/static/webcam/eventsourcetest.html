@@ -1,0 +1,21 @@
+<html>
+<script type="text/javascript">
+const sse = new EventSource("sse-trigger?deviceId=eventsourcetest");
+window.addEventListener('beforeunload', (e)=>{
+	console.log('stopping sse events')
+    sse.close();
+});
+
+sse.onMessage = (e) => {
+	console.log("capture triggered1");
+	console.log(e);
+};
+
+sse.addEventListener("capture", (e) => {
+  console.log("capture triggered");
+});
+</script>
+<body>
+webcam/webcam
+</body>
+</html>

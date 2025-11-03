@@ -1,0 +1,259 @@
+    
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Camera Capture Test</title>
+    <style>
+        /* Basic CSS for layout */
+        body {
+            font-family: Arial, sans-serif;
+            display: flex;
+            flex-direction: column;            
+            justify-content: center;
+            align-items: center;
+            margin: 0;
+            background-color: #f0f0f0;
+        }
+        #container {
+            display: flex;
+            flex-direction: column;            
+            border: 1px solid #ccc;
+            padding: 20px;
+            border-radius: 4px;
+            background-color: #fff;
+            margin-top: 20px;
+            width: 800px
+        }
+        #centeredcol {
+        	display: flex;
+        	flex-direction: column;
+        	align-items: center;
+        }
+        label {
+            margin-right: 10px;
+        }
+        select {
+            padding: 5px;
+        }
+        .buttons {
+            display: flex;
+            justify-content: space-between;
+            margin-top: 20px;
+            margin-bottom: 20px;
+            column-gap: 40px;
+            width: 300px;
+        }
+        
+    </style>
+</head>
+<body>
+
+    <div id="container">
+    note: This is only a simple test. "Take picture" button is only for testing the camera. It doesn't transfer anything.<br/>&nbsp;<br/>
+	    <div id="centeredcol">
+		    <textarea id="constraints" rows="4" cols="80">{ "video": {"facingMode": "environment", "width": {"ideal": 640}, 
+		        "height": {"ideal": 480}}, "audio": false }</textarea>
+		    <div class="buttons">
+		        <button id="startBtn">Start</button>
+		        <button id="stopBtn">Stop</button>
+		        <button id="snapBtn">Take picture</button>
+		    </div>
+			<video id="video" muted playsinline></video>
+		    <textarea id="log" rows=6 cols="80"></textarea>    
+		    <div style="max-width: 640px; max-height: 480px; overflow: scroll;">
+		        <canvas id="capturer"></canvas>
+		    </div>
+	    </div>
+    </div>
+    
+        
+	
+
+    <script>
+    	// https://developer.mozilla.org/en-US/docs/Web/API/MediaStream
+        // https://googlechrome.github.io/samples/image-capture/index.html
+
+    	const videoElement = video;    	     
+        var imageCapture;
+        var deviceId = "webcam1";
+        
+        function logMsg(msg) {
+            console.log(msg);
+            log.innerHTML += msg+"\n";
+        }
+
+        // enumerate all devices
+        async function enumerateDevices() {
+            if (!navigator.mediaDevices?.enumerateDevices) {
+                logMsg("MediaDevices not supported.");
+            } else {
+                try {                    
+                    const devices = await navigator.mediaDevices.enumerateDevices();
+                    if (devices.length == 0) {
+                        logMsg("No devices found. Note that you need to use https.");
+                    } else {
+                        logMsg("devices found:");
+                        devices.forEach((d, index) => {
+                            logMsg(`${d.kind}: ${d.label} id = ${d.deviceId}`);
+                        });
+                    }
+                } catch (e) {
+                    logMsg(`Error in enumerateDevices: ` + e);
+                    throw e;
+                };
+            }
+        }
+        
+        // Open the camera. This will request permission.
+        // We'll also print capabilities which we can control.
+        // (see applyConstraints)
+        function startCapture(video) {
+			stopCapture(video);
+    		video.srcObject = null;
+
+            cnstrains = JSON.parse(constraints.innerHTML);
+                
+            navigator.mediaDevices.getUserMedia(cnstrains)
+            .then((stream)=>{                    
+                video.srcObject = stream;
+                video.play();
+                const track = stream.getVideoTracks()[0];
+                imageCapture = new ImageCapture(track);
+                const trckcap = track.getCapabilities();
+                logMsg("capabilities:")
+                logMsg(JSON.stringify(trckcap, null, 4));
+                return true;
+            }).then((result)=>{
+                if (!result) {
+                    logMsg("no device found");
+                }
+            }).catch ((err) => {
+                let errorMsg = `Error accessing the camera. Error: ${err.name}`;
+                logMsg(errorMsg);
+                alert(errorMsg);
+            });         
+		}
+
+        function stopCapture(video) {
+            let mediaStream = video.srcObject;
+            if (mediaStream != null && mediaStream.active) {
+                imageCapture = null;
+                mediaStream.getVideoTracks()
+                    .forEach(track => {
+                        track.stop();
+                    });
+            }
+        }
+        
+
+        function drawCanvas(canvas, img) {
+            canvas.width = img.width;
+            canvas.height = img.height;
+            logMsg("image size: " + img.width + " x "+img.height);
+            var context = canvas.getContext('2d');
+            context.clearRect(0, 0, canvas.width, canvas.height);
+            context.drawImage(img, 0, 0, img.width, img.height);
+        }
+
+        // snaps picture from vodeo to ImageBitmap
+        async function takePictureImg(video, capture) {
+            if (!video.srcObject || !capture) {                
+                logMsg("video or capture object is null");
+                throw new Error("No camera opened.");
+            }
+            
+            var tmp = await capture.takePhoto();
+            tmp = await createImageBitmap(tmp);
+            return tmp;
+        }
+
+        // also draws into canvas
+        async function takePictureAndDraw(video, capture, canvas) {
+            var img = await takePictureImg(video, capture);
+            drawCanvas(canvas, img);
+            img.close();
+        }
+
+        // toBlob create image/png by default
+        async function snapAndUploadImage(e) {
+            await takePictureAndDraw(videoElement, imageCapture, capturer);
+
+            //upload with deviceId and token
+            eventData = JSON.parse(e.data);
+            capturer.toBlob((blob) => {
+                fetch(`upload?deviceId=${deviceId}&token=` + eventData.token, {
+                    method: 'POST',
+                    body: blob,
+                    headers: {
+                        'Content-Type': 'application/octet-stream'
+                    }
+                }).then((response) => {
+                    if (!response.ok) {
+                        throw new Error(response);
+                    }
+                    logMsg('Capture success.');
+
+                });
+            });
+        }
+    
+        // init section
+        (async () => {
+            await enumerateDevices();
+
+            // in case of multiple devices we can pass ?deviceId=abcd
+            if (window.location.search.length > 0) {
+                const urlParams = new URLSearchParams(window.location.search);
+                if (urlParams.get("deviceId").trim().length > 0) {
+                    deviceId = urlParams.get("deviceId").trim();
+                }
+            }
+
+            // subscribe to sse events
+            const sse = new EventSource(`sse-subscribe?deviceId=${deviceId}`);
+            sse.onopen = (e) => {
+                logMsg("sse: connection opened");
+            }
+            sse.onerror = (e) => {
+                logMsg("sse: can't connect");
+            }
+
+            window.addEventListener('beforeunload', (e) => {
+                console.log('stopping sse events')
+                sse.close();
+            });
+
+
+            // 'capture' is our event
+            sse.addEventListener('capture', async (e) => {
+                logMsg("remote capture triggered");
+
+                try {
+                    await snapAndUploadImage(e);
+                } catch (e) {
+                    logMsg(e);
+                }
+            });
+
+
+            // user event handlers
+            startBtn.addEventListener('click', () => startCapture(videoElement));
+            stopBtn.addEventListener('click', () => stopCapture(videoElement));
+            snapBtn.addEventListener('click', async () => {
+                try {
+                    await takePictureAndDraw(videoElement, imageCapture, capturer);
+                } catch (e) { logMsg(e); }
+            });
+
+        })();    
+    
+
+        
+    </script>
+
+</body>
+</html>
+
+  

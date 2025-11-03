@@ -1,0 +1,7 @@
+
+  =============================
+  REMOTE WEBCAM CAPTURE SERVICE
+  =============================
+  
+  version: ${application.version}
+  

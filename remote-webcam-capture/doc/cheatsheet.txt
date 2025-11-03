@@ -1,0 +1,4 @@
+curl -v -X GET "http://localhost:8080/remotecam/capture?deviceId=webcam1" -o test.png
+
+# self-signed certificate
+${JAVA_HOME}/bin/keytool -genkeypair -alias selfsigned -keyalg RSA -keysize 4096 -storetype PKCS12 -keystore selfsigned.p12 -validity 3650 -storepass password
